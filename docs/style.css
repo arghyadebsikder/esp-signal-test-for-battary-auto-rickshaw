@@ -113,3 +113,5 @@ code{background:#0b0f14;padding:1px 5px;border-radius:4px;font-size:.92em}
 }
 .errtile .v{white-space:nowrap;font-size:22px!important}
 .errtile .badge{min-width:0;padding:6px 8px;font-size:14px}
+
+#demo-note{display:block;background:#3b2f08;color:var(--warn);padding:8px 12px;font-size:14px;text-align:center;text-decoration:none;border-bottom:1px solid #5b4710}

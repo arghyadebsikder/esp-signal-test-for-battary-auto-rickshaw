@@ -42,6 +42,9 @@
       e.preventDefault();
       const p = pinValue();
       if (!/^\d{4}$/.test(p)) { pinMsg('Enter all 4 digits of the PIN.', 'err'); return; }
+      // A real PIN must never be paired inside demo mode (the fake device would answer to any PIN):
+      // reload the page without ?demo=1 so the real broker link is used.
+      if (demo) { location.href = location.pathname + '?pin=' + p; return; }
       connect(p);
     });
     $('pin-cancel').addEventListener('click', () => { app.link.disconnect(); pinMsg(''); $('pin-cancel').hidden = true; $('pin-go').disabled = false; });
@@ -78,14 +81,24 @@
     $('pin-screen').hidden = true; $('app').hidden = false;
     $('h-pin').textContent = app.pin;
     $('demo-chip').hidden = !demo;
+    demoNote();
     $('pin-go').disabled = false; $('pin-cancel').hidden = true;
     call('show');
+  }
+  // Persistent, clickable strip so fake data can never be mistaken for a real device.
+  function demoNote() {
+    if (!demo || $('demo-note')) return;
+    const n = document.createElement('a');
+    n.id = 'demo-note'; n.href = location.pathname;
+    n.textContent = 'DEMO MODE: this is fake data, not your ESP32. Tap here to leave the demo and enter your real PIN.';
+    $('banner').insertAdjacentElement('beforebegin', n);
   }
   function showPinScreen() {
     app.inDashboard = false;
     $('app').hidden = true; $('pin-screen').hidden = false;
     $('pin-go').disabled = false; $('pin-cancel').hidden = true;
-    setPinBoxes(app.pin);
+    setPinBoxes(demo ? '' : app.pin);
+    if (demo) pinMsg('Demo mode (fake data). Type your ESP32\'s PIN and press Connect to leave the demo and use the real device.', 'warn');
   }
 
   function setTab(name) {
@@ -192,7 +205,7 @@
       app.link.disconnect();
       app.status = null; app.live = null; app.lastLiveAt = 0;
       showPinScreen();
-      pinMsg('');
+      if (!demo) pinMsg('');
     });
     call('init');
     window.addEventListener('resize', () => { ST.views.live.redraw(); if (app.tab === 'log') ST.views.log.show(); });
