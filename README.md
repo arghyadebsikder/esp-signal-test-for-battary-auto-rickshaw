@@ -149,3 +149,9 @@ tools/dev_server.sh                      # serve docs/ on :8000
 NODE_PATH=<playwright> node tools/browser_test.js           # demo-mode UI test + screenshots (needs Chrome)
 node tools/local_broker.js / fake_device.js / broker_test.js # real link code against a local or public broker
 ```
+
+## Hosting
+
+GitHub Pages can be served from branch `main` with either folder `/` (root) or `/docs`. A root `index.html` redirects to `docs/`, and `.nojekyll` files disable Jekyll processing.
+
+Live URL: https://arghyadebsikder.github.io/esp-signal-test-for-battary-auto-rickshaw/
