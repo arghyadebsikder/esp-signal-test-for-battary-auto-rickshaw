@@ -9,7 +9,7 @@ the two talk through a public MQTT broker.
  ESP32 --MQTT (tcp 1883)--> broker.hivemq.com --MQTT over WebSocket (wss 8884)--> your phone / laptop browser
 ```
 
-**Start here: [GUIDE.md](GUIDE.md)** (full start-to-finish guide). Circuit diagram: [hardware/bench-poc-circuit-diagram.pdf](hardware/bench-poc-circuit-diagram.pdf).
+**Start here: [GUIDE.md](GUIDE.md)** (full start-to-finish guide). Circuit diagram: [hardware/bench-poc-circuit-diagram.pdf](hardware/bench-poc-circuit-diagram.pdf) (drawn for the 30 A sensor; the project uses the **20 A module, 100 mV/A**, header pins GND, OUT, VCC).
 
 Folders: `hardware` (circuit diagram PDF), `firmware/SignalTest` (Arduino sketch), `docs` (the website), `tools` (tests and helpers).
 Architecture: `PLAN.md`. Signal chain, DSP and recording maths: `PLAN-v1-local-AP.md` sections 4 to 9.

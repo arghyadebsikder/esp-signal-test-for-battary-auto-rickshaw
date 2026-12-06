@@ -16,16 +16,19 @@ Live site: <https://arghyadebsikder.github.io/esp-signal-test-for-battary-auto-r
 ## Part A. One-time setup (about 30 minutes)
 
 ### A1. Build the signal chain (battery off, no prop)
-Follow the diagram PDF. In short:
+Follow the diagram PDF. **Your sensor is the 20 A module** (chip marked ACS712T ELC-20A): sensitivity **100 mV/A**, range +-20 A, output 2.5 V at 0 A.
+The PDF was drawn for the 30 A part (66 mV/A); the wiring is identical, only the sensitivity differs. The firmware and website already default to 100 mV/A.
+The 3-pin header, left to right with the chip below it, is **GND, OUT, VCC**. The green screw terminal carries the motor current (either direction works).
+In short:
 
 | From | To |
 |---|---|
 | Battery + | switch, 20 A fuse, ACS712 IP+ |
 | ACS712 IP- | ESC + |
 | Battery - | ESC - |
-| ACS712 VCC | ESP32 5V (VIN) |
-| ACS712 GND, ESP32 GND, battery - | one common ground |
-| ACS712 OUT | 10 k resistor, node A |
+| ACS712 VCC (right pin) | ESP32 5V (VIN) |
+| ACS712 GND (left pin), ESP32 GND, battery - | one common ground |
+| ACS712 OUT (middle pin) | 10 k resistor, node A |
 | node A | 20 k resistor to GND, and 1 k resistor to node B |
 | node B | 15 nF capacitor to GND, and ESP32 **GPIO34** |
 
@@ -113,7 +116,7 @@ Repeat C2 and put the condition in the note field:
 
 ## Part E. Settings you may need
 
-- **Calibrate tab**: zero offset, sensor type (ACS712 5/20/30 A presets), gain trim from a known current, **R1/R2/R3/C1** values, **pole pairs (7)**.
+- **Calibrate tab**: zero offset, sensor type (ACS712 5/20/30 A presets; use **ACS712-20A, 100 mV/A**, already the default), gain trim from a known current, **R1/R2/R3/C1** values, **pole pairs (7)**.
   If you change the resistor or capacitor values, enter them here: the page shows the divider ratio and the filter corner live.
 - **Filter corner**: with 10k/20k/1k/15 nF the corner is about **1.38 kHz**, lower than the 10 kHz in the original notes, because the divider adds
   6.67 k of source resistance. Ripple above it is weakened (about -5 dB at 2.1 kHz, -11 dB at 4.9 kHz). Peak finding still works and
@@ -141,5 +144,7 @@ Safety glasses on, prop guard fitted, board clamped, fuse in, throttle at minimu
 battery unplugged before touching any wiring. Smoke, smell or grinding noise: cut power at once. Full rules: project context section 4.5.
 
 ## Part H. Notes
+- The 20 A sensor clips above about 20 A. The A2212 with a 1045 prop draws roughly 10 to 12 A at full throttle, so stay within range; avoid stalling the motor.
+- At 100 mV/A the sensor gives 66.7 mV per amp at the ESP32 pin (after the 2/3 divider), 50 percent more signal than the 30 A part, which helps the ripple SNR.
 - The data goes through a **public** MQTT broker: anyone who knows or guesses your PIN could watch it. Fine for bench tests, not for a product (README section 7).
 - This proves the principle on a drone motor only. The next step is the same test on a real easy-bike motor and controller (two or three brands, one sine-wave).

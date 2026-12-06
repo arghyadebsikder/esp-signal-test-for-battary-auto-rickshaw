@@ -14,7 +14,7 @@
     avg: [1, 10, 1], errlim: [0.1, 50], snrlim: [0, 60], caps: [1, 20, 1], rate: [1, 5, 1]
   };
   const DEFAULTS = () => ({
-    sens: 66, r1k: 10, r2k: 20, r3k: 1, c1nf: 15, zero: 1650, gain: 1, pp: 7, k: 6, fs: 40000, n: 8192,
+    sens: 100, r1k: 10, r2k: 20, r3k: 1, c1nf: 15, zero: 1650, gain: 1, pp: 7, k: 6, fs: 40000, n: 8192,
     fmin: 500, fmax: 8000, avg: 1, comp: 1, errlim: 3, snrlim: 10, caps: 5, rate: 3
   });
   const rnd = (a) => (Math.random() * 2 - 1) * a;

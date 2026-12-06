@@ -32,7 +32,7 @@
 #define BANNER_PERIOD_MS    15000
 
 // ---- Signal chain defaults (see PLAN-v1-local-AP.md section 4) ---------------
-#define DEF_SENS_MV_PER_A   66.0f    // ACS712-30A
+#define DEF_SENS_MV_PER_A   100.0f   // ACS712-20A module (marked ACS712T ELC-20A): 100 mV/A, +-20 A
 #define DEF_R1_K            10.0f    // divider top, kOhm
 #define DEF_R2_K            20.0f    // divider bottom, kOhm
 #define DEF_R3_K            1.0f     // RC filter series resistor, kOhm
