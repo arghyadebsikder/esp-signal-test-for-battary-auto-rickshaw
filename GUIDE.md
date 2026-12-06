@@ -36,7 +36,9 @@ Power the ESP32 **only from USB**. Check with a multimeter that battery + and - 
 
 ### A2. Flash the ESP32
 Short version (details in README section 1):
-1. Install Arduino IDE 2 and the **esp32 by Espressif** boards package, version 3.x.
+1. Install Arduino IDE 2 and the **esp32 by Espressif** boards package, version **3.3.13** (choose it in the version drop-down; newer 4.x is untested).
+   **If your Windows user or folder name has a space** (for example `C:\Users\Arghya Deb Sikder\...`), first copy `firmware\SignalTest` to
+   `C:\esp\SignalTest` and open that copy. Otherwise the build can stop with `'C:\Users\Arghya' is not recognized as an internal or external command`.
 2. Open `firmware/SignalTest/SignalTest.ino`. Board **ESP32 Dev Module**, partition **Default 4MB with spiffs**, pick the COM port.
 3. Click **Upload**. If it says "Failed to connect", hold the **BOOT** button while it says Connecting.
 

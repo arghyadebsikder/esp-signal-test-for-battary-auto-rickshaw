@@ -23,8 +23,10 @@ Architecture: `PLAN.md`. Signal chain, DSP and recording maths: `PLAN-v1-local-A
    **CP210x** (Silicon Labs) or **CH340** chip; the chip name is printed on the small square chip next to the USB socket.
 3. Add the ESP32 boards: **File > Preferences > Additional boards manager URLs**, paste
    `https://espressif.github.io/arduino-esp32/package_esp32_index.json`, OK.
-4. **Tools > Board > Boards Manager**, search `esp32`, install **"esp32 by Espressif Systems"**, version **3.x**
-   (tested with 3.3.13). Version 2.x will not compile.
+4. **Tools > Board > Boards Manager**, search `esp32`, install **"esp32 by Espressif Systems"**, version **3.3.13**
+   (the tested version: pick it in the version drop-down; 2.x will not compile, 4.x is untested). If the compile stops with
+   `'C:\Users\<first name>' is not recognized as an internal or external command`, your Windows user or folder name contains a
+   space: copy `firmware\SignalTest` to `C:\esp\SignalTest` and compile from there (see Troubleshooting).
 5. Open `firmware/SignalTest/SignalTest.ino` (File > Open). All the other files in that folder open as tabs.
 6. **Tools** menu settings:
    - Board: **ESP32 Dev Module**
@@ -130,7 +132,9 @@ dedicated low-privilege account.
 |---|---|
 | Upload says "Failed to connect" | Hold BOOT while "Connecting...", try another USB cable (data cable, not charge-only), install the CP210x/CH340 driver, lower Upload Speed to 115200 |
 | No COM port | Driver missing, or cable is charge-only |
-| Compile error about `adc_continuous` or `mqtt_client.h` | esp32 core is 2.x: install 3.x in Boards Manager |
+| Compile error about `adc_continuous` or `mqtt_client.h` | esp32 core is 2.x: install 3.3.13 in Boards Manager |
+| `'C:\Users\Name' is not recognized as an internal or external command` while compiling | A space in your Windows user name or folder path breaks a build step. Copy `firmware\SignalTest` to `C:\esp\SignalTest` and open it from there. If it still fails, install esp32 core **3.3.13** (not 4.x), and turn on File > Preferences > "Show verbose output during compile" to see the failing command |
+| Warning `adc_continuous_config_t::format is deprecated` | Harmless on core 4.x and no longer shown after the `#if` guard in `adc_sampler.cpp` |
 | Serial Monitor shows garbage | Set 115200 baud |
 | "Wi-Fi: not connected", hotspot appears | Wrong password or 5 GHz-only network; join `SignalTest-Setup` again. Saved Wi-Fi that is only temporarily down is retried automatically after 5 minutes |
 | Website: "No device with PIN ... found" | PIN typed wrong, ESP32 offline (LED not solid), broker blocked on the ESP32's network (Serial banner says `broker DOWN`; try a phone hotspot) |

@@ -9,6 +9,7 @@
 #include "adc_sampler.h"
 #include "config.h"
 #include <Arduino.h>
+#include "esp_idf_version.h"
 #include "esp_adc/adc_continuous.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
@@ -92,7 +93,11 @@ bool adc_sampler_init(uint32_t fs_hz) {
   dc.adc_pattern = &pat;
   dc.sample_freq_hz = fs_hz;
   dc.conv_mode = ADC_CONV_SINGLE_UNIT_1;
+  // Needed up to IDF 5.x. IDF 6 (arduino-esp32 core 4.x) deprecates this field and ignores it:
+  // the classic ESP32 always outputs TYPE1, which is what the parser below expects.
+#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 0, 0)
   dc.format = ADC_DIGI_OUTPUT_FORMAT_TYPE1;
+#endif
   if (adc_continuous_config(s_handle, &dc) != ESP_OK) { adc_sampler_deinit(); return false; }
 
   adc_continuous_evt_cbs_t cbs;
