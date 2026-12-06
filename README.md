@@ -9,7 +9,9 @@ the two talk through a public MQTT broker.
  ESP32 --MQTT (tcp 1883)--> broker.hivemq.com --MQTT over WebSocket (wss 8884)--> your phone / laptop browser
 ```
 
-Folders: `firmware/SignalTest` (Arduino sketch), `docs` (the website), `tools` (tests and helpers).
+**Start here: [GUIDE.md](GUIDE.md)** (full start-to-finish guide). Circuit diagram: [hardware/bench-poc-circuit-diagram.pdf](hardware/bench-poc-circuit-diagram.pdf).
+
+Folders: `hardware` (circuit diagram PDF), `firmware/SignalTest` (Arduino sketch), `docs` (the website), `tools` (tests and helpers).
 Architecture: `PLAN.md`. Signal chain, DSP and recording maths: `PLAN-v1-local-AP.md` sections 4 to 9.
 
 ---
