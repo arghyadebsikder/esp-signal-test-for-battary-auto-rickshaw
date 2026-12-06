@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const ST = window.ST, $ = ST.$;
-  let xmode = 'lin';
+  let xmode = (function () { try { return localStorage.getItem('st.xmode') === 'log' ? 'log' : 'lin'; } catch (e) { return 'lin'; } })();
 
   const tachVal = () => ST.parseNum($('tach').value);
   const set = () => (ST.app.status && ST.app.status.settings) || null;
@@ -69,11 +69,13 @@
 
   ST.views.live = {
     init() {
+      $('seg-x').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === xmode));
       $('tach').addEventListener('input', () => { tiles(ST.app.live); redraw(); });
       $('seg-x').addEventListener('click', (e) => {
         const b = e.target.closest('button');
         if (!b) return;
         xmode = b.dataset.v;
+        try { localStorage.setItem('st.xmode', xmode); } catch (e) { /* ignore */ }
         $('seg-x').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
         redraw();
       });

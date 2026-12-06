@@ -5,17 +5,25 @@
   const ST = window.ST;
 
   // Size the canvas for the device pixel ratio and return a drawing context in CSS pixels.
+  // IMPORTANT: the CSS height lives in data-h (never read it back from canvas.height or the height
+  // attribute: assigning canvas.height rewrites that attribute, which made the canvas grow on every redraw
+  // on high-density phone screens until the browser refused to draw it).
+  const MAX_SIDE = 4096;
   function prep(cv) {
     const w = cv.clientWidth;
     if (!w) return null;
-    const h = Number(cv.getAttribute('height')) || 200, dpr = window.devicePixelRatio || 1;
-    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    }
+    if (!cv.dataset.h) cv.dataset.h = cv.getAttribute('height') || '200';
+    const full = Number(cv.dataset.h) || 200, small = Number(cv.dataset.hs) || full;
+    const h = w < 500 ? small : full;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3, MAX_SIDE / Math.max(w, h));
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (cv.width !== bw) cv.width = bw;
+    if (cv.height !== bh) cv.height = bh;
+    cv.style.height = h + 'px';
     const c = cv.getContext('2d');
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
-    c.font = '12px system-ui,sans-serif';
+    c.font = '12px Roboto,"Segoe UI",Arial,sans-serif';
     return { c, w, h };
   }
 
@@ -58,7 +66,7 @@
     });
     if (x.fc > xmin && x.fc < xmax) {                                        // filter corner
       c.strokeStyle = '#7d8590'; dashed(c, 1); c.beginPath(); c.moveTo(X(x.fc), T); c.lineTo(X(x.fc), T + ph); c.stroke(); dashed(c, 0);
-      c.fillStyle = '#9aa4b0'; c.fillText('fc', X(x.fc), T + 10);
+      c.fillStyle = '#9aa4b0'; c.textAlign = 'left'; c.fillText('fc', X(x.fc) + 3, T + 10); c.textAlign = 'center';
     }
     if (set.k && set.pp && x.tach > 0) {                                     // where the tach says the peak should be
       const fe = x.tach * set.k * set.pp / 60;

@@ -134,7 +134,7 @@
     const a = $('age');
     if (!app.lastLiveAt) { a.textContent = 'no data yet'; a.className = 'bad'; return; }
     const s = (performance.now() - app.lastLiveAt) / 1000;
-    a.textContent = `updated ${s.toFixed(1)} s ago`;
+    a.textContent = `${s.toFixed(1)} s ago`;
     a.className = s > 5 ? 'bad' : s > 2 ? 'warn' : 'ok';
     document.getElementById('live-wrap').classList.toggle('stale', s > 5);
     renderHeader();                             // keeps the retry countdown ticking

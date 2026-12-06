@@ -41,6 +41,7 @@
 
 <!-- ============ Dashboard ============ -->
 <div id="app" hidden>
+<div id="stick">
 <div id="bar">
   <span>PIN <b id="h-pin">----</b></span>
   <span title="Device"><i class="dot" id="dot-dev"></i><span id="h-dev">device</span></span>
@@ -51,12 +52,14 @@
   <span class="sp"></span>
   <button id="disc" type="button">Change PIN</button>
 </div>
-<div id="banner" hidden role="status"></div>
-<div id="warns"></div>
 <nav id="tabs" aria-label="Sections">
   <button data-t="live" class="on">Live</button><button data-t="log">Test log</button>
   <button data-t="cal">Calibrate</button><button data-t="set">Settings</button><button data-t="help">Help</button>
 </nav>
+</div>
+<div id="banner" hidden role="status"></div>
+<div id="warns"></div>
+
 <main>
 
 <!-- ---------- Live ---------- -->
@@ -71,18 +74,17 @@
   <div class="card"><div class="row">
     <div class="f"><label for="tach">Laser tach rpm</label>
       <input id="tach" class="big" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 3000"></div>
-    <div class="f"><label>Error vs tach</label><div class="tile" style="padding:6px 10px"><div class="v" id="v-err" style="font-size:28px">--</div></div></div>
-    <div><span class="badge" id="badge">--</span></div>
+    <div class="f"><label>Error vs tach</label><div class="tile errtile"><div class="v" id="v-err" style="font-size:28px">--</div><span class="badge" id="badge">--</span></div></div>
     <div><button class="b" id="hold" type="button">Hold</button></div>
   </div></div>
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><b>Spectrum <span class="mut small">(dB re 1 A)</span></b>
       <span class="seg" id="seg-x"><button data-v="lin" class="on" type="button">Lin</button><button data-v="log" type="button">Log</button></span></div>
-    <canvas id="cv-spec" height="260" aria-label="Spectrum"></canvas>
+    <canvas id="cv-spec" height="260" data-h="260" data-hs="220" aria-label="Spectrum"></canvas>
     <div class="small mut" style="margin-top:6px">Orange dot: peak. Yellow dashed: expected from tach. Grey dashed: filter corner. Blue band: search band. Green line: noise floor.</div>
   </div>
   <div class="card"><b>Current waveform</b> <span class="mut small">(AC-coupled, mA)</span>
-    <canvas id="cv-wave" height="170" style="margin-top:8px" aria-label="Waveform"></canvas></div>
+    <canvas id="cv-wave" height="170" data-h="170" data-hs="150" style="margin-top:8px" aria-label="Waveform"></canvas></div>
   <div class="card"><b>Strongest lines</b>
     <div class="scroll"><table><thead><tr><th>#</th><th>Hz</th><th>dB</th><th>mA</th><th>rpm if fundamental</th></tr></thead><tbody id="peaks"></tbody></table></div>
     <div class="small mut" style="margin-top:6px">If the strongest line gives a rpm that is 2x or 1/2 of the tach, it is a harmonic or the mechanical 1x line.</div></div>
@@ -111,7 +113,7 @@
     <textarea id="csvbox" class="hide" readonly aria-hidden="true"></textarea>
   </div>
   <div class="card"><b>FFT rpm vs tach rpm</b> <span class="mut small">(dashed: y = x; green band: pass limit)</span>
-    <canvas id="cv-sc" height="300" style="margin-top:8px" aria-label="Scatter plot"></canvas></div>
+    <canvas id="cv-sc" height="300" data-h="300" data-hs="260" style="margin-top:8px" aria-label="Scatter plot"></canvas></div>
 </section>
 
 <!-- ---------- Calibrate ---------- -->

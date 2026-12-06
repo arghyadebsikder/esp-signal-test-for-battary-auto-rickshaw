@@ -16,8 +16,8 @@ const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!o
 
 (async () => {
   const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
-  for (const [name, w, h] of [['phone', 390, 844], ['laptop', 1280, 800]]) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  for (const [name, w, h, dpr] of [['phone', 390, 844, 2.625], ['phone-wide', 412, 915, 3], ['laptop', 1280, 800, 1], ['laptop-hidpi', 1280, 800, 2]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
     const page = await ctx.newPage();
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
@@ -34,6 +34,15 @@ const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!o
     await page.waitForTimeout(1200);
     const hz = Number(await page.textContent('#v-hz')), rpm = Number(await page.textContent('#v-rpm'));
     check(hz > 1000 && hz < 3500 && Math.abs(rpm - hz * 60 / 42) < 2, `${name}: live tiles hz=${hz} rpm=${rpm}`);
+    // Regression: canvases must not grow on redraw (pixel-ratio bug), header must stay compact, tabs reachable.
+    await page.waitForTimeout(4000);
+    const sizes = await page.evaluate(() => ['cv-spec', 'cv-wave'].map((id) => { const c = document.getElementById(id); return [c.height, c.clientHeight, c.width]; }));
+    check(sizes.every(([bh, ch, bw]) => ch <= 300 && bh <= ch * 3 + 8 && bh <= 4096 && bw <= 4096), `${name}: canvases stay sized ${JSON.stringify(sizes)}`);
+    await page.evaluate(() => window.scrollTo(0, 700)); await page.waitForTimeout(200);
+    const lay = await page.evaluate(() => { const b = document.getElementById('bar').getBoundingClientRect(), t = document.getElementById('tabs').getBoundingClientRect(); return { barH: b.height, barBottom: b.bottom, tabsTop: t.top, tabsBottom: t.bottom }; });
+    check(lay.tabsTop >= lay.barBottom - 1 && lay.tabsBottom < 140, `${name}: tabs sit below the header after scrolling ${JSON.stringify(lay)}`);
+    if (w < 600) check(lay.barH <= 56, `${name}: header is one line (${lay.barH}px)`);
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.fill('#tach', '3000');
     await page.waitForTimeout(600);
     check((await page.textContent('#badge')).match(/PASS|FAIL/) !== null, `${name}: tach comparison badge shows ${await page.textContent('#badge')}`);
