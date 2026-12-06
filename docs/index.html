@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>SignalTest Online</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head><body>
+
+<!-- ============ PIN screen ============ -->
+<section id="pin-screen">
+  <h1>SignalTest Online</h1>
+  <p class="mut">Type the 4-digit PIN that your ESP32 prints on the Serial Monitor
+  (<code>==== SignalTest PIN: 4821 ====</code>).</p>
+  <form id="pin-form" autocomplete="off" novalidate>
+    <div class="pin-boxes" role="group" aria-label="4-digit PIN">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="PIN digit 1" autocomplete="off">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="PIN digit 2" autocomplete="off">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="PIN digit 3" autocomplete="off">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="PIN digit 4" autocomplete="off">
+    </div>
+    <div class="row" style="justify-content:center">
+      <button class="b pri" id="pin-go" type="submit" style="min-width:200px">Connect</button>
+      <button class="b" id="pin-cancel" type="button" hidden>Cancel</button>
+    </div>
+  </form>
+  <div id="pin-msg" role="status" aria-live="polite"></div>
+  <p class="small mut" style="text-align:center">No device yet? <a href="?demo=1">Try the demo</a> (fake data, no broker).</p>
+  <details class="adv"><summary>Advanced: broker</summary>
+    <p class="small">Default: <code id="broker-default"></code>. Change this only if your firmware uses another broker
+    (see <code>MQTT_URI</code> in <code>config.h</code>). Saved in this browser.</p>
+    <div class="row"><div class="f" style="flex-basis:100%"><label for="pin-broker">WebSocket URL</label>
+      <input id="pin-broker" type="url" inputmode="url" autocomplete="off" spellcheck="false"></div></div>
+    <div class="row"><div class="f"><label for="pin-buser">User (optional)</label><input id="pin-buser" autocomplete="off"></div>
+      <div class="f"><label for="pin-bpass">Password (optional)</label><input id="pin-bpass" type="password" autocomplete="off"></div></div>
+    <div class="row"><button class="b" id="pin-bsave" type="button">Save broker</button>
+      <button class="b" id="pin-breset" type="button">Use default</button></div>
+    <div class="err-text" id="pin-berr" role="alert"></div>
+  </details>
+</section>
+
+<!-- ============ Dashboard ============ -->
+<div id="app" hidden>
+<div id="bar">
+  <span>PIN <b id="h-pin">----</b></span>
+  <span title="Device"><i class="dot" id="dot-dev"></i><span id="h-dev">device</span></span>
+  <span title="Broker"><i class="dot" id="dot-brk"></i><span id="h-brk">broker</span></span>
+  <span id="age" class="bad">no data</span>
+  <span id="h-rssi"></span>
+  <span class="demo-chip" id="demo-chip" hidden>DEMO</span>
+  <span class="sp"></span>
+  <button id="disc" type="button">Change PIN</button>
+</div>
+<div id="banner" hidden role="status"></div>
+<div id="warns"></div>
+<nav id="tabs" aria-label="Sections">
+  <button data-t="live" class="on">Live</button><button data-t="log">Test log</button>
+  <button data-t="cal">Calibrate</button><button data-t="set">Settings</button><button data-t="help">Help</button>
+</nav>
+<main>
+
+<!-- ---------- Live ---------- -->
+<section id="t-live" class="tab on">
+ <div id="live-wrap">
+  <div class="tiles">
+    <div class="tile"><div class="l">DC current</div><div class="v"><span id="v-idc">--</span><span class="u">A</span></div></div>
+    <div class="tile"><div class="l">Peak frequency</div><div class="v"><span id="v-hz">--</span><span class="u">Hz</span></div></div>
+    <div class="tile"><div class="l">FFT rpm</div><div class="v"><span id="v-rpm">--</span><span class="u">rpm</span></div></div>
+    <div class="tile" id="tile-snr"><div class="l">SNR</div><div class="v"><span id="v-snr">--</span><span class="u">dB</span></div></div>
+  </div>
+  <div class="card"><div class="row">
+    <div class="f"><label for="tach">Laser tach rpm</label>
+      <input id="tach" class="big" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 3000"></div>
+    <div class="f"><label>Error vs tach</label><div class="tile" style="padding:6px 10px"><div class="v" id="v-err" style="font-size:28px">--</div></div></div>
+    <div><span class="badge" id="badge">--</span></div>
+    <div><button class="b" id="hold" type="button">Hold</button></div>
+  </div></div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><b>Spectrum <span class="mut small">(dB re 1 A)</span></b>
+      <span class="seg" id="seg-x"><button data-v="lin" class="on" type="button">Lin</button><button data-v="log" type="button">Log</button></span></div>
+    <canvas id="cv-spec" height="260" aria-label="Spectrum"></canvas>
+    <div class="small mut" style="margin-top:6px">Orange dot: peak. Yellow dashed: expected from tach. Grey dashed: filter corner. Blue band: search band. Green line: noise floor.</div>
+  </div>
+  <div class="card"><b>Current waveform</b> <span class="mut small">(AC-coupled, mA)</span>
+    <canvas id="cv-wave" height="170" style="margin-top:8px" aria-label="Waveform"></canvas></div>
+  <div class="card"><b>Strongest lines</b>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Hz</th><th>dB</th><th>mA</th><th>rpm if fundamental</th></tr></thead><tbody id="peaks"></tbody></table></div>
+    <div class="small mut" style="margin-top:6px">If the strongest line gives a rpm that is 2x or 1/2 of the tach, it is a harmonic or the mechanical 1x line.</div></div>
+  <div class="card kv" id="diag"></div>
+ </div>
+</section>
+
+<!-- ---------- Test log ---------- -->
+<section id="t-log" class="tab">
+  <form class="card" id="f-rec" autocomplete="off" novalidate><h3>Record a test point</h3>
+    <div class="row">
+      <div class="f"><label for="r-thr">Throttle %</label><input id="r-thr" type="text" inputmode="decimal" placeholder="20..70" data-min="0" data-max="100"></div>
+      <div class="f"><label for="r-tach">Tach rpm</label><input id="r-tach" type="text" inputmode="decimal" placeholder="from tach" data-min="0" data-max="100000"></div>
+      <div class="f" style="flex-basis:240px"><label for="r-note">Note</label><input id="r-note" type="text" maxlength="60" placeholder="prop on / 1000 uF cap"></div>
+    </div>
+    <div class="row"><button class="b pri" id="rec" type="submit">Record</button><span id="rec-msg" class="mut"></span></div>
+    <div class="prog"><i id="rec-bar"></i></div>
+  </form>
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <button class="b" id="dl" type="button">Download CSV</button><button class="b" id="copy" type="button">Copy CSV</button>
+      <button class="b" id="undo" type="button">Undo last</button><button class="b dng" id="clear" type="button">Clear all</button></div>
+    <div class="scroll"><table><thead><tr><th>#</th><th>t s</th><th>thr %</th><th>tach</th><th>FFT rpm</th><th>+-</th><th>peak Hz</th><th>err %</th><th>SNR dB</th><th>I A</th><th>ripple A</th><th>pass</th><th>note</th></tr></thead>
+    <tbody id="logbody"></tbody></table></div>
+    <div id="log-empty" class="mut small">No rows yet.</div>
+    <textarea id="csvbox" class="hide" readonly aria-hidden="true"></textarea>
+  </div>
+  <div class="card"><b>FFT rpm vs tach rpm</b> <span class="mut small">(dashed: y = x; green band: pass limit)</span>
+    <canvas id="cv-sc" height="300" style="margin-top:8px" aria-label="Scatter plot"></canvas></div>
+</section>
+
+<!-- ---------- Calibrate ---------- -->
+<section id="t-cal" class="tab">
+  <div class="card kv"><span>Pin voltage (mean)</span><b id="c-mv">--</b><span>Raw ADC min / max / mean</span><b id="c-raw">--</b>
+    <span>Zero offset in use</span><b id="c-zero">--</b><span>Gain trim</span><b id="c-gain">--</b></div>
+  <div class="card"><h3>1. Zero current</h3>
+    <p class="small mut">Switch the ESC / motor power OFF (no current through the sensor), then press. Takes about 2 seconds.</p>
+    <button class="b pri" id="zero" type="button">Zero current now</button></div>
+  <form class="card" id="f-gain" autocomplete="off" novalidate><h3>2. Gain trim (optional)</h3>
+    <p class="small mut">Run a steady load whose current you know from a meter, enter it here.</p>
+    <div class="row"><div class="f"><label for="g-amps">Known current A</label><input id="g-amps" name="amps" type="text" inputmode="decimal" data-min="0.5" data-max="100"></div>
+      <button class="b" id="gain" type="submit">Set gain</button></div></form>
+  <form class="card" id="f-cal" autocomplete="off" novalidate><h3>3. Sensor, filter and motor</h3>
+    <div class="row"><div class="f"><label for="s-preset">Sensor preset</label><select id="s-preset">
+      <option value="">Custom</option><option value="66">ACS712-30A (66 mV/A)</option><option value="100">ACS712-20A (100 mV/A)</option>
+      <option value="185">ACS712-5A (185 mV/A)</option><option value="40">ACS758-50B (40 mV/A)</option></select></div>
+      <div class="f"><label for="s-sens">Sensitivity mV/A</label><input id="s-sens" name="sens" type="text" inputmode="decimal" data-min="5" data-max="1000"></div></div>
+    <div class="row">
+      <div class="f"><label for="s-r1k">R1 kOhm (top)</label><input id="s-r1k" name="r1k" type="text" inputmode="decimal" data-min="0.1" data-max="1000"></div>
+      <div class="f"><label for="s-r2k">R2 kOhm (bottom)</label><input id="s-r2k" name="r2k" type="text" inputmode="decimal" data-min="0.1" data-max="1000"></div>
+      <div class="f"><label for="s-r3k">R3 kOhm (filter)</label><input id="s-r3k" name="r3k" type="text" inputmode="decimal" data-min="0.01" data-max="1000"></div>
+      <div class="f"><label for="s-c1nf">C1 nF (filter)</label><input id="s-c1nf" name="c1nf" type="text" inputmode="decimal" data-min="0.1" data-max="100000"></div></div>
+    <div class="row">
+      <div class="f"><label for="s-pp">Pole pairs</label><input id="s-pp" name="pp" type="text" inputmode="numeric" data-min="1" data-max="60" data-int="1"></div>
+      <div class="f"><label for="s-k">Commutations per electrical cycle (k)</label><input id="s-k" name="k" type="text" inputmode="numeric" data-min="1" data-max="24" data-int="1"></div></div>
+    <div class="card kv" style="background:var(--panel2)"><span>Divider ratio R2/(R1+R2)</span><b id="d-ratio">--</b>
+      <span>Effective sensitivity at pin</span><b id="d-mvpa">--</b><span>Filter corner fc</span><b id="d-fc">--</b>
+      <span>Ripple frequency per rpm</span><b id="d-f1k">--</b></div>
+    <button class="b pri" type="submit" id="cal-save">Save</button></form>
+</section>
+
+<!-- ---------- Settings ---------- -->
+<section id="t-set" class="tab">
+  <form class="card" id="f-set" autocomplete="off" novalidate><h3>Acquisition</h3>
+    <div class="row"><div class="f"><label for="t-fs">Sample rate Hz</label><select id="t-fs" name="fs"><option>20000</option><option>40000</option><option>50000</option><option>80000</option></select></div>
+      <div class="f"><label for="t-n">FFT size</label><select id="t-n" name="n"><option>2048</option><option>4096</option><option>8192</option><option>16384</option></select></div>
+      <div class="f"><label for="t-avg">Averaging (bursts)</label><input id="t-avg" name="avg" type="text" inputmode="numeric" data-min="1" data-max="10" data-int="1"></div></div>
+    <div class="row"><div class="f"><label for="t-fmin">Search band min Hz</label><input id="t-fmin" name="fmin" type="text" inputmode="numeric" data-min="50" data-max="15000" data-int="1"></div>
+      <div class="f"><label for="t-fmax">Search band max Hz</label><input id="t-fmax" name="fmax" type="text" inputmode="numeric" data-min="100" data-max="20000" data-int="1"></div>
+      <div class="f"><label for="t-comp">Filter compensation</label><select id="t-comp" name="comp"><option value="1">On</option><option value="0">Off</option></select></div></div>
+    <h3>Pass criteria and recording</h3>
+    <div class="row"><div class="f"><label for="t-errlim">Max error %</label><input id="t-errlim" name="errlim" type="text" inputmode="decimal" data-min="0.1" data-max="50"></div>
+      <div class="f"><label for="t-snrlim">Min SNR dB</label><input id="t-snrlim" name="snrlim" type="text" inputmode="decimal" data-min="0" data-max="60"></div>
+      <div class="f"><label for="t-caps">Captures per point</label><input id="t-caps" name="caps" type="text" inputmode="numeric" data-min="1" data-max="20" data-int="1"></div>
+      <div class="f"><label for="t-rate">Live updates per second</label><input id="t-rate" name="rate" type="text" inputmode="numeric" data-min="1" data-max="5" data-int="1"></div></div>
+    <div class="err-text" id="set-err" role="alert"></div>
+    <div class="row"><button class="b pri" type="submit" id="set-save">Save settings</button></div>
+  </form>
+  <div class="card"><h3>Device</h3>
+    <div class="row"><button class="b" id="a-pin" type="button">New PIN</button><button class="b" id="a-wifi" type="button">Forget Wi-Fi</button>
+      <button class="b" id="a-reboot" type="button">Reboot</button><button class="b dng" id="a-defaults" type="button">Factory defaults</button></div>
+    <div class="kv" style="margin-top:10px" id="dev-info"></div></div>
+  <div class="card"><h3>Broker (this browser)</h3>
+    <p class="small mut">Must match <code>MQTT_URI</code> in the firmware. Applies the next time you connect.</p>
+    <div class="row"><div class="f" style="flex-basis:100%"><label for="b-url">WebSocket URL</label><input id="b-url" type="url" autocomplete="off" spellcheck="false"></div></div>
+    <div class="row"><div class="f"><label for="b-user">User (optional)</label><input id="b-user" autocomplete="off"></div>
+      <div class="f"><label for="b-pass">Password (optional)</label><input id="b-pass" type="password" autocomplete="off"></div></div>
+    <div class="err-text" id="b-err" role="alert"></div>
+    <div class="row"><button class="b" id="b-save" type="button">Save broker</button><button class="b" id="b-reset" type="button">Use default</button></div></div>
+</section>
+
+<!-- ---------- Help ---------- -->
+<section id="t-help" class="tab"><div class="card">
+  <h2>Wiring</h2>
+  <ul><li>ACS712 VCC to ESP32 5V (VIN), GND to GND.</li>
+  <li>ACS712 OUT -> R1 (10k) -> node A. Node A: R2 (20k) to GND, and R3 (1k) on to node B.</li>
+  <li>Node B: C1 (15 nF) to GND, and to ESP32 GPIO34. The divider brings the 0-5 V sensor output into 0-3.3 V.</li>
+  <li>All grounds common (battery negative). Power the ESP32 from USB only.</li></ul>
+  <h2>Pass criteria</h2>
+  <p>At every throttle step the FFT rpm must be within the error limit of the laser tach (default 3 %) and the peak must be at least the SNR limit (default 10 dB) above the noise floor.</p>
+  <h2>Formulas</h2>
+  <ul><li><code>I = (mV_pin - zero) / (sensitivity x ratio) x gain</code></li>
+  <li><code>f_ripple = k x pole pairs x rpm / 60</code> (6 x 7 x rpm / 60 = 0.7 x rpm)</li>
+  <li><code>rpm = f_peak x 60 / (k x pole pairs)</code></li>
+  <li><code>fc = 1 / (2 pi (R1||R2 + R3) C1)</code> (about 1.38 kHz for 10k/20k/1k/15nF)</li>
+  <li><code>SNR = 20 log10(peak / median bin amplitude in the band, excluding +-5 bins around the peak)</code></li></ul>
+  <h2>Connection</h2>
+  <p>This page talks to your ESP32 through a public MQTT broker. The PIN is the only thing that pairs them. Anyone who guesses a PIN could watch and control that device, so use it for bench tests only.</p>
+  <h2>Troubleshooting</h2>
+  <ul><li><b>"No device with PIN found":</b> check the PIN on the Serial Monitor (115200 baud) and that the ESP32 is on Wi-Fi (LED solid on).</li>
+  <li><b>Data age red:</b> no live data for 5 s. The ESP32 lost Wi-Fi, or the broker is unreachable.</li>
+  <li><b>ADC clipping:</b> the pin voltage reaches 0 or 3.1 V. Check the divider and zero.</li>
+  <li><b>Sample rate mismatch:</b> measured rate differs more than 20 % from the setting; rpm uses the setting.</li>
+  <li><b>Low signal / no current:</b> motor stopped, ESC off, or sensor wiring. Raise throttle.</li>
+  <li><b>Peak at half or double the expected rpm:</b> look at the strongest-lines table: a harmonic or a mechanical line is winning.</li>
+  <li><b>Peak stuck near 1.4 kHz:</b> the filter corner. Above fc the signal is attenuated; use the amplitude compensation or a higher corner.</li></ul>
+</div></section>
+
+</main>
+</div>
+
+<div id="toast" role="status"></div>
+<div id="modal" role="dialog" aria-modal="true"><div class="box"><div id="m-text"></div>
+  <div class="btns"><button class="b" id="m-no" type="button">Cancel</button><button class="b pri" id="m-yes" type="button">OK</button></div></div></div>
+
+<script src="vendor/mqtt.min.js"></script>
+<script src="util.js"></script>
+<script src="link.js"></script>
+<script src="demo.js"></script>
+<script src="charts.js"></script>
+<script src="view_live.js"></script>
+<script src="view_log.js"></script>
+<script src="view_cal.js"></script>
+<script src="view_settings.js"></script>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,17 @@
+# Wi-Fi secrets (copy secrets_example.h to secrets.h)
+firmware/SignalTest/secrets.h
+# Test output
+tools/screenshots/
+# Build output
+build/
+*.bin
+*.elf
+*.map
+# Host test binaries / node modules
+dsp_test
+json_test
+node_modules/
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
