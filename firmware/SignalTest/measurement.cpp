@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "test_log.h"
 #include <Arduino.h>
+#include "esp_heap_caps.h"
 #include <math.h>
 #include <string.h>
 
@@ -19,11 +20,16 @@ static Snapshot s_snap;
 static Traces   s_traces;
 
 // Working buffers (task only) and published copies.
+// RAM budget (classic ESP32, shared with Wi-Fi + MQTT): per FFT size n we need
+// re (4n) + im (4n) + cosine table (2n) bytes = 10n; plus 2n for s_acc only when averaging.
+// The raw ADC codes are captured straight into the im buffer (it is free until the FFT),
+// so there is no separate raw buffer. n = 8192 costs ~80 KB, n = 4096 ~40 KB.
 static float*    s_re = nullptr;       // n floats: samples -> spectrum
-static float*    s_im = nullptr;       // n floats: scratch
-static float*    s_acc = nullptr;      // n/2 floats: power accumulator
-static uint16_t* s_raw = nullptr;      // n raw codes of the current burst
+static float*    s_im = nullptr;       // n floats: raw codes during capture, then FFT scratch
+static float*    s_acc = nullptr;      // n/2 floats: power accumulator (only when avg > 1)
+static uint16_t  s_wraw[WAVE_POINTS];  // first raw codes of the burst, for the waveform trace
 static int       s_n = 0;              // active FFT size
+static int       s_nTried = 0;         // last requested size we tried (avoid re-allocating every burst)
 static uint32_t  s_adcFs = 0;          // sample rate the ADC is configured for
 
 static volatile bool s_hold = false;
@@ -37,34 +43,55 @@ struct Rec {
 };
 static Rec s_rec;
 
+static void free_acc() { free(s_acc); s_acc = nullptr; }
+
 static void free_buffers() {
-  free(s_re); free(s_im); free(s_acc); free(s_raw);
-  s_re = s_im = s_acc = nullptr; s_raw = nullptr;
+  free(s_re); free(s_im); free_acc();
+  s_re = s_im = nullptr;
+  fft_free();
   s_n = 0;
+}
+
+// True if n-point buffers fit and still leave HEAP_RESERVE for Wi-Fi, lwIP and MQTT.
+static bool heap_ok(int n) {
+  const size_t need = (size_t)n * 10;
+  const size_t freeB = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+  const size_t block = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  return freeB >= need + HEAP_RESERVE && block >= (size_t)n * sizeof(float);
 }
 
 static bool alloc_buffers(int n) {
   free_buffers();
+  if (!heap_ok(n)) return false;
   if (!fft_init(n)) return false;
   s_re = (float*)malloc(n * sizeof(float));
   s_im = (float*)malloc(n * sizeof(float));
-  s_acc = (float*)malloc(n / 2 * sizeof(float));
-  s_raw = (uint16_t*)malloc(n * sizeof(uint16_t));
-  if (!s_re || !s_im || !s_acc || !s_raw) { free_buffers(); fft_free(); return false; }
+  if (!s_re || !s_im) { free_buffers(); return false; }
   s_n = n;
   return true;
 }
 
-// Switch to FFT size n. The old buffers are freed first (so the new ones can reuse
-// the memory); if that fails we go back to the previous size and warn.
+// Power accumulator for spectral averaging, allocated only when avg > 1.
+static bool ensure_acc() {
+  if (s_acc) return true;
+  if (heap_caps_get_free_size(MALLOC_CAP_8BIT) < (size_t)s_n * 2 + HEAP_RESERVE) return false;
+  s_acc = (float*)malloc(s_n / 2 * sizeof(float));
+  return s_acc != nullptr;
+}
+
+// Switch to FFT size n (called only when the requested size changes). Tries n, then
+// smaller sizes down to MIN_FFT_N, and keeps the previous size if nothing fits.
 static void change_fft_size(int n) {
   const int prev = s_n;
   xSemaphoreTake(s_mtx, portMAX_DELAY);
-  bool ok = alloc_buffers(n);
+  bool ok = false;
+  for (int t = n; t >= MIN_FFT_N && !ok; t /= 2) ok = alloc_buffers(t);
   if (!ok && prev > 0) ok = alloc_buffers(prev);
   s_snap.valid = false;                       // old spectrum no longer matches
   s_snap.fft_n = s_n;
   xSemaphoreGive(s_mtx);
+  Serial.printf("measurement: FFT size %d (wanted %d), free heap %u bytes\n", s_n, n,
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT));
   if (!ok) Serial.println("measurement: out of memory for FFT buffers");
 }
 
@@ -79,7 +106,7 @@ static void set_hold_flag(bool h) {
 // Spectrum: dB re 1 A (x10) over 0 .. min(fs/2, 1.25*fmax), max-hold decimated to at
 // most SPEC_POINTS so narrow peaks survive. Waveform: the first WAVE_POINTS samples of
 // the burst, AC-coupled, in mA.
-static void build_traces(Traces& tr, const float* spec, const uint16_t* raw, int n,
+static void build_traces(Traces& tr, const float* spec, const uint16_t* raw, int n, int rawN,
                          float fs, const Settings& st, float a_per_mv, float mean_mv) {
   const float binHz = fs / n;
   float fhi = 1.25f * st.fmax;
@@ -96,7 +123,7 @@ static void build_traces(Traces& tr, const float* spec, const uint16_t* raw, int
   }
   tr.spec_n = pts;
   tr.spec_df = step * binHz;
-  const int wn = n < WAVE_POINTS ? n : WAVE_POINTS;
+  const int wn = rawN < WAVE_POINTS ? rawN : WAVE_POINTS;
   for (int i = 0; i < wn; i++) {
     float ma = ((float)adc_raw_to_mv(raw[i]) - mean_mv) * a_per_mv * 1000.0f;
     tr.wave[i] = (int16_t)(ma < -32000 ? -32000 : (ma > 32000 ? 32000 : ma));
@@ -158,9 +185,10 @@ static void do_zero_cal(const Settings& st) {
   BurstInfo bi;
   int fails = 0;
   while ((millis() - t0 < 2000 || cnt < 3) && fails < 10) {
-    if (!adc_sampler_capture(s_raw, s_n, bi)) { fails++; vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+    uint16_t* raw = (uint16_t*)s_im;                 // im is free until the FFT (4n bytes >= 2n needed)
+    if (!adc_sampler_capture(raw, s_n, bi)) { fails++; vTaskDelay(pdMS_TO_TICKS(20)); continue; }
     double s = 0;
-    for (int i = 0; i < s_n; i++) s += adc_raw_to_mv(s_raw[i]);
+    for (int i = 0; i < s_n; i++) s += adc_raw_to_mv(raw[i]);
     sum += s / s_n; cnt++;
     vTaskDelay(1);
   }
@@ -189,12 +217,14 @@ static void task(void*) {
     Settings st; settings_get(st);
 
     // Apply configuration changes.
-    if ((int)st.fft_n != s_n) {
-      int want = st.fft_n;
+    if ((int)st.fft_n != s_nTried || s_n == 0) {
+      const int want = st.fft_n;
+      s_nTried = want;
       change_fft_size(want);
       wantAllocWarn = (s_n != want);
       avgCount = 0;
-      if (s_n == 0) { vTaskDelay(pdMS_TO_TICKS(500)); continue; }
+      free_acc();
+      if (s_n == 0) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
     }
     if (st.fs != s_adcFs || !adc_sampler_ready()) {
       bool ok = adc_sampler_init(st.fs);
@@ -204,14 +234,20 @@ static void task(void*) {
       emaFs = 0; avgCount = 0;
       if (!ok) { vTaskDelay(pdMS_TO_TICKS(1000)); continue; }
     }
-    if (st.avg != avgSetting) { avgSetting = st.avg; avgCount = 0; }
+    if (st.avg != avgSetting) {
+      avgSetting = st.avg; avgCount = 0;
+      if (avgSetting <= 1) free_acc();
+    }
+    // Averaging needs the accumulator; if RAM is short, fall back to no averaging.
+    const int avgUse = (avgSetting > 1 && ensure_acc()) ? avgSetting : 1;
 
     if (s_zeroReq) { do_zero_cal(st); avgCount = 0; continue; }
     if (s_hold) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
 
     // 1. Capture.
     BurstInfo bi;
-    if (!adc_sampler_capture(s_raw, s_n, bi)) {
+    uint16_t* raw = (uint16_t*)s_im;                 // im is free until the FFT (4n bytes >= 2n needed)
+    if (!adc_sampler_capture(raw, s_n, bi)) {
       xSemaphoreTake(s_mtx, portMAX_DELAY);
       s_snap.warn |= W_ADC;
       xSemaphoreGive(s_mtx);
@@ -224,7 +260,9 @@ static void task(void*) {
     const float fsUse = useMeas ? emaFs : (float)st.fs;
 
     // 3. Convert, analyse.
-    for (int i = 0; i < s_n; i++) s_re[i] = (float)adc_raw_to_mv(s_raw[i]);
+    const int wcopy = s_n < WAVE_POINTS ? s_n : WAVE_POINTS;
+    memcpy(s_wraw, raw, wcopy * sizeof(uint16_t));   // keep the start for the waveform trace
+    for (int i = 0; i < s_n; i++) s_re[i] = (float)adc_raw_to_mv(raw[i]);   // raw is consumed here
     DspCfg c;
     c.fs = fsUse; c.n = s_n; c.fmin = st.fmin; c.fmax = st.fmax;
     c.a_per_mv = settings_a_per_mv(st); c.zero_mv = st.zero_mv; c.fc = settings_fc(st);
@@ -237,10 +275,10 @@ static void task(void*) {
     // 4. Average the power spectrum over `avg` bursts.
     const int half = s_n / 2;
     if (avgCount == 0) {
-      for (int k = 0; k < half; k++) s_acc[k] = s_re[k] * s_re[k];
+      if (avgUse > 1) for (int k = 0; k < half; k++) s_acc[k] = s_re[k] * s_re[k];
       sumIdc = sumRms = sumPp = sumMv = 0; clipAcc = 0; rmin = 4095; rmax = 0; rmean = 0;
       fftUsAcc = capUsAcc = 0;
-    } else {
+    } else if (avgUse > 1) {
       for (int k = 0; k < half; k++) s_acc[k] += s_re[k] * s_re[k];
     }
     avgCount++;
@@ -253,11 +291,11 @@ static void task(void*) {
     rmean += bi.raw_mean;
     vTaskDelay(1);                                   // let the web server breathe
 
-    if (avgCount < avgSetting) continue;
+    if (avgCount < avgUse) continue;
 
     // 5. Publish.
     const float invK = 1.0f / avgCount;
-    for (int k = 0; k < half; k++) s_re[k] = sqrtf(s_acc[k] * invK);
+    if (avgUse > 1) for (int k = 0; k < half; k++) s_re[k] = sqrtf(s_acc[k] * invK);
     DspPeaks pk;
     const uint32_t tp = micros();
     dsp_find_peaks(s_re, s_im, c, pk);
@@ -265,7 +303,7 @@ static void task(void*) {
 
     // Build the small traces outside the lock, copy them in below.
     Traces tr;
-    build_traces(tr, s_re, s_raw, s_n, fsUse, st, c.a_per_mv, tm.mean_mv);
+    build_traces(tr, s_re, s_wraw, s_n, wcopy, fsUse, st, c.a_per_mv, tm.mean_mv);
 
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     s_traces = tr;

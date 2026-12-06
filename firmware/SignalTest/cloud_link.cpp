@@ -136,7 +136,7 @@ static void start_client() {
   cfg.network.timeout_ms = 8000;
   cfg.buffer.size = 1536;
   cfg.buffer.out_size = 4096;                      // a live message (~3.5 KB) fits without fragmenting
-  cfg.outbox.limit = 16384;                       // bounded memory if the link stalls
+  cfg.outbox.limit = 8192;                        // bounded memory if the link stalls
   s_qHead = 0;                                    // empty the command queue before the new client can fill it
   s_qTail = 0;
   s_client = esp_mqtt_client_init(&cfg);

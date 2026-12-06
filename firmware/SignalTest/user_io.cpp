@@ -15,9 +15,10 @@ void user_io_begin() {
 }
 
 static void banner() {
-  Serial.printf("==== SignalTest PIN: %d ====  open %s  (Wi-Fi %s, broker %s)\n", pin_get(), SITE_URL,
+  Serial.printf("==== SignalTest PIN: %d ====  open %s  (Wi-Fi %s, broker %s, free heap %u)\n", pin_get(), SITE_URL,
                 WiFi.status() == WL_CONNECTED ? "OK" : "DOWN",
-                cloud_ready() ? "OK" : (cloud_connected() ? "checking PIN" : "DOWN"));
+                cloud_ready() ? "OK" : (cloud_connected() ? "checking PIN" : "DOWN"),
+                (unsigned)ESP.getFreeHeap());
 }
 
 void user_io_loop() {

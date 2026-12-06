@@ -107,20 +107,18 @@ bool adc_sampler_init(uint32_t fs_hz) {
   return true;
 }
 
-// Throw away anything left in the DMA pool.
-static void drain() {
-  uint8_t tmp[FRAME_BYTES];
-  uint32_t got = 0;
-  for (int i = 0; i < 64; i++) {
-    if (adc_continuous_read(s_handle, tmp, sizeof(tmp), &got, 0) != ESP_OK || got == 0) break;
-  }
+// Throw away anything left in the driver pool from the previous burst. Must be done while
+// the driver is STOPPED: adc_continuous_read() on a stopped driver only logs
+// "The driver is already stopped" (that was the error flood in the serial log).
+static void flush_stopped() {
+  adc_continuous_flush_pool(s_handle);
 }
 
 bool adc_sampler_capture(uint16_t* raw, int n, BurstInfo& info) {
   memset(&info, 0, sizeof(info));
   if (!s_handle) return false;
   s_overflow = false;
-  drain();
+  flush_stopped();
   if (adc_continuous_start(s_handle) != ESP_OK) return false;
 
   const uint32_t tStart = micros();
@@ -166,7 +164,6 @@ bool adc_sampler_capture(uint16_t* raw, int n, BurstInfo& info) {
     if (now - tStart > timeoutUs) { ok = false; break; }
   }
   adc_continuous_stop(s_handle);
-  drain();
 
   if (s_overflow) ok = false;
   if (!ok || stored < n) return false;

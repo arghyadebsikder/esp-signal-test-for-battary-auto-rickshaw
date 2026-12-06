@@ -56,6 +56,8 @@
 #define ADC_DISCARD_SAMPLES 256      // dropped at the start of each burst
 #define SPEC_POINTS         256      // points in the published spectrum
 #define WAVE_POINTS         200      // samples in the published waveform
+#define HEAP_RESERVE        70000    // bytes kept free for Wi-Fi/lwIP/MQTT runtime when sizing FFT buffers
+#define MIN_FFT_N           1024     // smallest FFT size the automatic fallback will pick
 #define LOG_PATH            "/log.csv"
 #define LOG_MAX_BYTES       64000    // refuse new rows beyond this size (~450 rows)
 #define LOG_CHUNK_ROWS      25       // rows per MQTT 'log' message
